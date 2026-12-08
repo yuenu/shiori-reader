@@ -149,3 +149,51 @@ test('邊距設成最小，橫排書每欄變寬', async ({ page }) => {
     await page.click('label:has(input[name=margin][value=small])')
     await expect.poll(colWidth).toBeGreaterThan(before)
 })
+
+test('開書途中回書架：被作廢的那次不會留下書，也不誤報檔案損壞', async ({ page }) => {
+    await addSamples(page)
+    // 同一個 tick 裡點開再點回書架，回書架一定落在書還在解析的時候
+    await page.evaluate(() => {
+        document.querySelector('#books .book-cover').click()
+        setTimeout(() => document.querySelector('#back').click())
+    })
+    await expect(page.locator('#library')).toBeVisible()
+    // 等被作廢的那次開書跑完
+    await page.waitForTimeout(1500)
+    await expect(page.locator('#reader')).toBeHidden()
+    await expect(page.locator('#viewer foliate-view')).toHaveCount(0)
+    await expect(page.locator('#toast')).not.toHaveText(/damaged|損壞|损坏|破損/)
+})
+
+// 範例書每一頁都對得到目次，拿掉 relocate 帶的 tocItem 來模擬封面、扉頁這種不屬於任何章節的頁面
+test('停在不屬於任何章節的頁面時，目次一樣能用 Tab 進去', async ({ page }) => {
+    await page.addInitScript(() => {
+        const dispatch = EventTarget.prototype.dispatchEvent
+        EventTarget.prototype.dispatchEvent = function (e) {
+            if (e.type === 'relocate' && this.localName === 'foliate-view') delete e.detail.tocItem
+            return dispatch.call(this, e)
+        }
+    })
+    await addSamples(page)
+    await books(page).first().click()
+    await expect(page.locator('.viewer-loading')).toHaveCount(0)
+    await expect(page.locator('#chapter')).toHaveText('')
+    await page.click('#toc-btn')
+    // 第一下到關閉鈕，第二下進目次
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(page.locator('#toc-list [role=treeitem]:focus')).toHaveCount(1)
+})
+
+test('滑鼠從上緣移出視窗後，Esc 一樣收得起工具列', async ({ page }) => {
+    await addSamples(page)
+    await books(page).first().click()
+    await expect(page.locator('.viewer-loading')).toHaveCount(0)
+    const reader = page.locator('#reader')
+    const { width } = page.viewportSize()
+    await page.mouse.move(width / 2, 5)
+    await expect(reader).not.toHaveClass(/chrome-hidden/)
+    await page.mouse.move(width / 2, -20)
+    await page.keyboard.press('Escape')
+    await expect(reader).toHaveClass(/chrome-hidden/)
+})

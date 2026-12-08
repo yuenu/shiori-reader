@@ -621,8 +621,8 @@ foliate-view { position: relative; display: block; width: 100%; height: 100%; }
     overscroll-behavior: contain;
     padding: 8px 8px 32px;
 }
+/* 層級縮排由 foliate 寫在每個項目的 inline style（每層 24px），ol 不再另外縮 */
 #toc-list ol, #toc-list li { margin: 0; padding: 0; list-style: none; }
-#toc-list ol ol { padding-inline-start: 16px; }
 #toc-list a, #toc-list span {
     display: block;
     padding: 10px 12px;
@@ -820,6 +820,8 @@ kbd {
         transform: translateY(24px);
     }
     @starting-style { #settings:popover-open { opacity: 0; transform: translateY(24px); } }
+    /* 底部抽屜在 top layer，會蓋住底部的 toast（例如切換保存失敗的訊息）；抽屜開著時 toast 改到上方 */
+    body:has(#settings:popover-open) #toast { top: calc(24px + env(safe-area-inset-top)); bottom: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -10,7 +10,7 @@ const $ = s => document.querySelector(s)
 const text = x => typeof x === 'string' ? x
     : x?.name ? text(x.name) : Object.values(x ?? {})[0] ?? ''
 // 製書工具留下的「[Creator name here]」之類佔位字不算作者
-const formatAuthor = a => [a ?? []].flat().map(text).filter(s => !/^\[.*\]$/.test(s)).join(t('、'))
+const formatAuthor = a => [a ?? []].flat().map(text).filter(s => s && !/^\[.*\]$/.test(s)).join(t('、'))
 const pct = f => `${Math.round((f ?? 0) * 100)}%`
 // 書名、作者標上書的語言：螢幕閱讀器才會用對的語音念，日文書名也會用日文字形
 const setBookLang = (el, book) => book.language ? el.lang = book.language : el.removeAttribute('lang')
@@ -85,7 +85,10 @@ const applySettings = () => {
     }
 }
 
-const saveSettings = () => localStorage.setItem('settings', JSON.stringify(settings))
+// 瀏覽器封鎖網站資料時 setItem 會丟錯：存不進去就只在這次有效，別讓後面的流程跟著中斷
+const saveSettings = () => {
+    try { localStorage.setItem('settings', JSON.stringify(settings)) } catch {}
+}
 
 const form = $('#settings')
 // RadioNodeList.value = '' 不會勾選 value="" 的選項，所以逐一比對
@@ -104,7 +107,8 @@ form.addEventListener('input', e => {
         renderLibrary()
     }
     // foliate 只在章節載入時判斷排版方向，切換直/橫排要重開這本書
-    else if (name === 'writing' && current) openBook(current.id, view.lastLocation?.cfi)
+    // 書還在載入時 view 是 null，就用存起來的進度
+    else if (name === 'writing' && current) openBook(current.id, view?.lastLocation?.cfi)
     else applySettings()
 })
 form.addEventListener('click', e => {
@@ -266,8 +270,9 @@ const importFiles = async files => {
             skipped++
             continue
         }
+        let book
         try {
-            const book = await makeBook(file)
+            book = await makeBook(file)
             // foliate 不檢查 Kindle DRM，加密的書會照樣開成亂碼
             if (book.mobi?.headers.palmdoc.encryption) throw new Error('DRM-protected')
             await db.addBook({
@@ -280,7 +285,6 @@ const importFiles = async files => {
                 cover: await Promise.resolve(book.getCover?.()).catch(() => null) ?? null,
                 addedAt: Date.now(),
             }, file)
-            book.destroy?.()
             added++
         } catch (e) {
             console.error(e)
@@ -290,6 +294,9 @@ const importFiles = async files => {
                 break
             }
             failed.push(file.name)
+        } finally {
+            // DRM 或存檔失敗也要釋放解析到一半的書
+            book?.destroy?.()
         }
     }
     btn.removeAttribute('aria-busy')
@@ -392,6 +399,8 @@ const onPeek = (e, top = 0) => {
     setChrome(edge)
 }
 document.addEventListener('pointermove', e => onPeek(e))
+// 從上下緣移出視窗（去點分頁列）就收不到 pointermove，peek 會卡在 true，Esc、翻頁都收不起工具列
+document.documentElement.addEventListener('mouseleave', () => peek = false)
 const turn = dir => {
     setChrome(false)
     dir < 0 ? view?.goLeft() : view?.goRight()
@@ -466,17 +475,25 @@ const onUserScroll = () => {
 }
 
 // 書本內容在 iframe 裡：點左右三成翻頁、點中間叫出工具列
+// 點的是書裡的連結、按鈕、摘要或播放器就交給它們，不翻頁
 const onDocClick = doc => e => {
-    if (e.target.closest('a') || !doc.getSelection().isCollapsed) return
+    if (e.target.closest('a, button, summary, audio, video') || !doc.getSelection().isCollapsed) return
     const x = e.clientX + doc.defaultView.frameElement.getBoundingClientRect().left
     if (x < innerWidth * 0.3) turn(-1)
     else if (x > innerWidth * 0.7) turn(1)
     else toggleChrome()
 }
 
+// 開書途中回書架或又開了別本，這次開書就作廢：每次開書和回書架都加一，await 回來時編號變了就停手
+// 不然舊的這次會把書掛到新的閱讀頁、用新書的 id 存舊書的進度，或對著已關掉的 view 出錯而誤報檔案損壞
+let openSeq = 0
+
 const openBook = async (id, cfi) => {
+    const seq = ++openSeq
+    const stale = () => seq !== openSeq
     try {
         const [meta, file, progress] = await Promise.all([db.getBook(id), db.getFile(id), db.getProgress(id)])
+        if (stale()) return
         // 網址上的書已經不在書架（刪掉了，或沒開保存、重新整理後清空）：回書架；沒開保存的話說一聲為什麼
         if (!meta) {
             if (!settings.persist) {
@@ -500,12 +517,15 @@ const openBook = async (id, cfi) => {
         $('#book-title').focus()
 
         const book = await makeBook(file)
+        if (stale()) return book.destroy?.()
         // 強制直/橫排時，翻頁方向要跟著換（直排由右往左翻）
         // ponytail: 強制橫排一律當 ltr，阿拉伯文等 RTL 書請選「原書」
         if (settings.writing) book.dir = settings.writing === 'vertical-rl' ? 'rtl' : 'ltr'
         view = document.createElement('foliate-view')
         $('#viewer').append(view)
         await view.open(book)
+        // 這個 view 已經（或等一下會）被後來的 closeBook 關掉
+        if (stale()) return
         view.addEventListener('relocate', onRelocate)
         // foliate 預設用 window.open 開外部連結且不帶 noopener，新分頁能透過 opener 把這頁導去釣魚頁
         // 只放行網頁和 mail，書裡其他協定（自訂 app 協定等）不開
@@ -530,6 +550,8 @@ const openBook = async (id, cfi) => {
             $('#toc').hidePopover()
             setChrome(false)
         }) : null
+        // foliate 的目次項目都是 tabIndex -1，setCurrentHref 才開放一項；先開放第一項，停在封面等不屬於任何章節的頁面時 Tab 才進得去
+        tocView?.setCurrentHref()
         $('#toc-list').replaceChildren(tocView?.element
             ?? Object.assign(document.createElement('p'), { className: 'toc-empty', textContent: t('這本書沒有目次。') }))
         $('#progress').dir = view.book.dir ?? 'ltr'
@@ -541,8 +563,12 @@ const openBook = async (id, cfi) => {
         $('#next').setAttribute('aria-label', t(rtl ? '上一頁' : '下一頁'))
 
         await view.init({ lastLocation: cfi ?? progress?.cfi, showTextStart: true })
+        // 作廢了的話，#viewer 裡的「正在打開」是下一本的
+        if (stale()) return
         $('#viewer .viewer-loading')?.remove()
     } catch (e) {
+        // 作廢後的錯誤多半是 view 被關掉造成的，不是檔案壞了
+        if (stale()) return
         console.error(e)
         exitReader()
         toast(t('無法打開這本書，檔案可能已損壞。'))
@@ -555,6 +581,7 @@ const leaveReader = async () => {
     // 全螢幕鈕只在閱讀頁，回書架就退出，不然書架上找不到出口
     if (document.fullscreenElement) document.exitFullscreen()
     if (location.hash) history.replaceState(null, '', libraryURL())
+    openSeq++
     closeBook()
     show('library')
     await renderLibrary()
@@ -566,11 +593,11 @@ const leaveReader = async () => {
 }
 // 「回書架」也走瀏覽紀錄，返回鍵和畫面按鈕才會是同一件事、紀錄不會多一筆
 const exitReader = () => history.state?.reader ? history.back() : leaveReader()
-// 上一頁回書架；下一頁回到剛才那本書
+// 上一頁回書架；下一頁回到剛才那本書；讀著 A 時點了 B 的書籤就換開 B
 addEventListener('popstate', () => {
     const id = bookId()
     if (!id && !$('#reader').hidden) leaveReader()
-    else if (id && $('#reader').hidden) openBook(id)
+    else if (id && id !== current?.id) openBook(id)
 })
 
 document.addEventListener('keydown', onKey)
