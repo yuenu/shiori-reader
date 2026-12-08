@@ -14,7 +14,7 @@ Demo: https://shiori.josh-hsu.com
 - An empty shelf offers public-domain sample books in one click
 - The library is sorted by what you read last, and a book opens where you left off
 - Turning pages: buttons, arrow keys, Space / Page Down, tapping the left or right side, swiping
-- Typography: size, line spacing, font (original / serif / sans), theme (paper / sepia / night), vertical or horizontal writing, paged or scrolled
+- Typography: size, line spacing, margins, font (original / serif / sans), theme (paper / sepia / night), vertical or horizontal writing, paged or scrolled
 - Table of contents
 - Interface in English, Traditional Chinese, Simplified Chinese or Japanese. It follows your browser language; change it in Settings on the library page, or add `?lang=en` / `?lang=zh-Hant` / `?lang=zh-Hans` / `?lang=ja` to the URL
 - Works offline after the first visit, and installs as an app (desktop install or Add to Home Screen)
@@ -40,6 +40,7 @@ Settings such as theme, typography and language are stored in localStorage.
 | Shift + Space, Page Up | Previous page |
 | Esc | Show or hide the toolbar |
 | Tab | Brings the toolbar back when it's hidden |
+| F | Toggle full screen (where the browser supports it) |
 
 The browser's back button and the mobile back gesture return to the library.
 
@@ -62,7 +63,7 @@ npm run dev
 
 `npm run build` writes plain static files to `dist/`, which any static host can serve.
 
-`npm test` checks the translation dictionaries. `npm run test:e2e` drives the production build in Chromium (run `npx playwright install chromium` once first).
+`npm test` checks the translation dictionaries and the storage layer (`db.js`). `npm run test:e2e` drives the production build in Chromium (run `npx playwright install chromium` once first).
 
 ## License
 

@@ -14,7 +14,7 @@ Demo：https://shiori.josh-hsu.com
 - 書架是空的時候，可一鍵載入公有領域的範例書
 - 書架依最近閱讀排序，打開就回到上次讀到的地方
 - 翻頁：按鈕、方向鍵、空白鍵／Page Down、點畫面左右兩側、觸控滑動
-- 排版：字級、行距、字體（原書／明體／黑體）、底色（白紙／書皮／夜讀）、直排／橫排、分頁／捲動
+- 排版：字級、行距、邊距、字體（原書／明體／黑體）、底色（白紙／書皮／夜讀）、直排／橫排、分頁／捲動
 - 目次
 - 介面語言：繁體中文、簡體中文、日文、英文。預設跟隨瀏覽器語言，可在書架頁的「設定」切換；網址加 `?lang=zh-Hant`、`?lang=zh-Hans`、`?lang=ja` 或 `?lang=en` 也可指定
 - 開過一次後可離線使用，也能安裝成 app（桌面安裝或加到主畫面）
@@ -40,6 +40,7 @@ Demo：https://shiori.josh-hsu.com
 | Shift＋空白鍵、Page Up | 上一頁 |
 | Esc | 顯示或收起工具列 |
 | Tab | 工具列收起時會先叫出工具列 |
+| F | 切換全螢幕（瀏覽器支援時） |
 
 瀏覽器的返回鍵與手機的返回手勢都會回到書架。
 
@@ -62,7 +63,7 @@ npm run dev
 
 `npm run build` 輸出到 `dist/`，是純靜態檔案，任何靜態主機都能放。
 
-`npm test` 檢查翻譯字典；`npm run test:e2e` 用 Chromium 實際操作正式 build（第一次先跑 `npx playwright install chromium`）。
+`npm test` 檢查翻譯字典與儲存層（`db.js`）；`npm run test:e2e` 用 Chromium 實際操作正式 build（第一次先跑 `npx playwright install chromium`）。
 
 ## 授權
 
